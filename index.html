@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>Moses Says</title>
+    <meta content="A modern client-side web implementation of MosesSays — a musical memory sequence game."
+          name="description"/>
+    <link href="resources/logo.png" rel="icon" type="image/png"/>
+    <link href="css/styles.css" rel="stylesheet"/>
+</head>
+<body>
+<div aria-hidden="true" class="ambient-bg">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+</div>
+
+<div class="app-shell">
+    <header class="top-bar">
+        <div class="brand">
+            <img alt="Moses Says Logo" class="brand-logo" height="32" src="resources/logo.png" width="32"/>
+            <div class="brand-text">
+                <h1>Moses Says</h1>
+                <span class="brand-sub" id="modeBadge">Easy &middot; 4 Pads</span>
+            </div>
+        </div>
+
+        <div aria-label="Game scores" class="score-strip">
+            <div class="stat-card">
+                <span class="stat-label">Round</span>
+                <span class="stat-value" id="roundValue">1</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Score</span>
+                <span class="stat-value" id="scoreValue">0</span>
+            </div>
+            <div class="stat-card">
+                <span class="stat-label">Best</span>
+                <span class="stat-value accent" id="bestValue">0</span>
+            </div>
+        </div>
+
+        <div class="toolbar">
+            <div class="toolbar-row">
+                <button
+                        aria-label="Restart Game"
+                        class="icon-btn"
+                        disabled
+                        id="restartBtn"
+                        title="Restart Game (R)"
+                        type="button"
+                >
+                    <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"
+                         stroke-width="2" viewBox="0 0 24 24">
+                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+                        <path d="M3 3v5h5"></path>
+                    </svg>
+                </button>
+
+                <div aria-label="Difficulty" class="segmented difficulty-bar" id="difficultyControl" role="radiogroup">
+                    <button aria-checked="false" class="seg-btn" data-value="easy" role="radio" title="2×2 Grid — 4 Pads in Total"
+                            type="button">Easy
+                    </button>
+                    <button aria-checked="false" class="seg-btn" data-value="medium" role="radio" title="Pizza Wheel — 6 Slices in Total"
+                            type="button">Medium
+                    </button>
+                    <button aria-checked="false" class="seg-btn" data-value="hard" role="radio" title="3×3 Grid — 9 Pads in Total"
+                            type="button">Hard
+                    </button>
+                </div>
+            </div>
+
+            <div class="toolbar-row">
+                <div aria-label="Speed Multiplier" class="segmented speed-bar" id="speedControl" role="radiogroup">
+                    <button aria-checked="false" class="seg-btn" data-value="1" role="radio" title="1× Speed — 1× Points Multiplier"
+                            type="button">1&times;
+                    </button>
+                    <button aria-checked="false" class="seg-btn" data-value="2" role="radio" title="2× Speed — 2× Points Multiplier"
+                            type="button">2&times;
+                    </button>
+                    <button aria-checked="false" class="seg-btn" data-value="3" role="radio" title="3× Speed — 3× Points Multiplier"
+                            type="button">3&times;
+                    </button>
+                </div>
+
+                <div class="volume-control" id="volumeControl">
+                    <button
+                            aria-label="Toggle mute"
+                            aria-pressed="false"
+                            class="volume-icon-btn"
+                            id="muteBtn"
+                            title="Volume / Mute (M)"
+                            type="button"
+                    >
+                        <svg aria-hidden="true" fill="none" id="soundOnIcon" stroke="currentColor" stroke-linecap="round"
+                             stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                        </svg>
+                        <svg aria-hidden="true" class="hidden" fill="none" id="soundOffIcon" stroke="currentColor"
+                             stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                            <line x1="23" x2="17" y1="9" y2="15"></line>
+                            <line x1="17" x2="23" y1="9" y2="15"></line>
+                        </svg>
+                    </button>
+                    <input
+                            aria-label="Volume"
+                            class="volume-slider"
+                            id="volumeSlider"
+                            max="100"
+                            min="0"
+                            step="1"
+                            type="range"
+                            value="70"
+                    />
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <section aria-label="Game status" class="status-bar">
+        <div class="status-pill" data-state="idle" id="statusPill">
+            <span aria-hidden="true" class="status-dot"></span>
+            <span aria-live="polite" id="statusText">Press Play to Begin</span>
+        </div>
+        <div aria-label="Sequence progress" class="progress-track" id="progressTrack"></div>
+    </section>
+
+    <main class="stage" id="stage">
+        <div aria-label="Moses Says game pads" class="pad-grid" id="padGrid" role="group"></div>
+
+        <!-- Start Overlay -->
+        <div aria-labelledby="startTitle" aria-modal="true" class="overlay" id="startOverlay" role="dialog">
+            <div class="overlay-card">
+                <p class="eyebrow">Memory &amp; Melody</p>
+                <h2 id="startTitle">Ready to Play?</h2>
+                <p class="overlay-desc">
+                    Watch the pads light up, listen to the notes, and repeat the growing sequence.
+                    Use clicks, touch, or number keys <kbd>1</kbd>–<kbd id="maxKeyHint">4</kbd>.
+                </p>
+
+                <div class="start-options">
+                    <div aria-label="Difficulty" class="segmented" id="startDifficultyControl" role="radiogroup">
+                        <button aria-checked="false" class="seg-btn" data-value="easy" role="radio" title="2×2 Grid — 4 Pads in Total"
+                                type="button">Easy
+                        </button>
+                        <button aria-checked="false" class="seg-btn" data-value="medium" role="radio" title="Pizza Wheel — 6 Slices in Total"
+                                type="button">Medium
+                        </button>
+                        <button aria-checked="false" class="seg-btn" data-value="hard" role="radio" title="3×3 Grid — 9 Pads in Total"
+                                type="button">Hard
+                        </button>
+                    </div>
+
+                    <div aria-label="Speed Multiplier" class="segmented speed-bar start-speed" id="startSpeedControl"
+                         role="radiogroup">
+                        <button aria-checked="false" class="seg-btn" data-value="1" role="radio" title="1× Speed — 1× Points Multiplier"
+                                type="button">1&times;
+                        </button>
+                        <button aria-checked="false" class="seg-btn" data-value="2" role="radio" title="2× Speed — 2× Points Multiplier"
+                                type="button">2&times;
+                        </button>
+                        <button aria-checked="false" class="seg-btn" data-value="3" role="radio" title="3× Speed — 3× Points Multiplier"
+                                type="button">3&times;
+                        </button>
+                    </div>
+                </div>
+
+                <button class="primary-btn pulse" id="playBtn" type="button">
+                    <svg aria-hidden="true" fill="currentColor" viewBox="0 0 24 24">
+                        <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                    </svg>
+                    <span>Play</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div aria-labelledby="gameOverTitle" aria-modal="true" class="overlay hidden" id="gameOverOverlay"
+             role="dialog">
+            <div class="overlay-card game-over-card">
+                <span class="new-best-badge hidden" id="newBestBadge">New Best!</span>
+                <h2 id="gameOverTitle">Game Over</h2>
+                <p class="overlay-desc" id="gameOverSubtitle">You missed the pattern. Want another shot?</p>
+
+                <div class="summary-grid">
+                    <div class="summary-item">
+                        <span class="summary-label">Score</span>
+                        <span class="summary-value" id="summaryScore">0</span>
+                    </div>
+                    <div class="summary-item">
+                        <span class="summary-label">Completed</span>
+                        <span class="summary-value" id="summaryCompleted">0</span>
+                    </div>
+                    <div class="summary-item">
+                        <span class="summary-label">Best</span>
+                        <span class="summary-value accent" id="summaryBest">0</span>
+                    </div>
+                </div>
+
+                <div class="overlay-actions">
+                    <button class="secondary-btn" id="replaySeqBtn" type="button">
+                        <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
+                             stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polygon fill="currentColor" points="10 8 16 12 10 16 10 8" stroke="none"></polygon>
+                        </svg>
+                        <span>Show Sequence</span>
+                    </button>
+                    <button class="primary-btn" id="playAgainBtn" type="button">
+                        <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round"
+                             stroke-linejoin="round" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+                            <path d="M3 3v5h5"></path>
+                        </svg>
+                        <span>Play Again</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <span>Moses Says</span>
+        <span aria-hidden="true" class="dot-sep">&bull;</span>
+        <span>Web Audio API</span>
+    </footer>
+</div>
+
+<script src="js/engine.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
