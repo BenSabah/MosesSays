@@ -112,7 +112,7 @@ body {
     position: relative;
     z-index: 1;
     display: grid;
-    grid-template-rows: auto auto 1fr auto;
+    grid-template-rows: auto auto 1fr;
     height: 100dvh;
     max-width: 1240px;
     margin: 0 auto;
@@ -1032,27 +1032,6 @@ kbd {
     background: rgba(59, 130, 246, 0.9);
     color: #ffffff;
     box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35);
-}
-
-/* Footer */
-.footer {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    font-size: 0.78rem;
-    color: var(--text-muted);
-}
-
-.footer a {
-    color: var(--text-secondary);
-    text-decoration: none;
-    border-bottom: 1px dotted rgba(154, 167, 189, 0.45);
-    transition: color 0.15s ease;
-}
-
-.footer a:hover {
-    color: var(--accent);
 }
 
 /* Responsive tweaks */
