@@ -85,12 +85,24 @@
 
 // --- Storage helpers ---
 
+    function hasDifficulty(key) {
+        return Object.prototype.hasOwnProperty.call(DIFFICULTIES, key);
+    }
+
+    function writeStorage(key, value) {
+        try {
+            localStorage.setItem(key, value);
+        } catch {
+            // Ignore storage quota / privacy mode errors.
+        }
+    }
+
     function loadSettings() {
         try {
             const raw = localStorage.getItem(STORAGE_KEY_SETTINGS);
             if (!raw) return {...DEFAULT_SETTINGS};
             const parsed = JSON.parse(raw);
-            const difficulty = Object.prototype.hasOwnProperty.call(DIFFICULTIES, parsed.difficulty)
+            const difficulty = hasDifficulty(parsed.difficulty)
                 ? parsed.difficulty
                 : DEFAULT_SETTINGS.difficulty;
             const speed = SPEED_LEVELS.includes(parsed.speed)
@@ -110,13 +122,7 @@
         }
     }
 
-    function saveSettings(settings) {
-        try {
-            localStorage.setItem(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
-        } catch {
-            // Ignore storage quota / privacy mode errors.
-        }
-    }
+    const saveSettings = (settings) => writeStorage(STORAGE_KEY_SETTINGS, JSON.stringify(settings));
 
     function loadBestScore(modeKey) {
         try {
@@ -128,13 +134,7 @@
         }
     }
 
-    function saveBestScore(modeKey, score) {
-        try {
-            localStorage.setItem(`${STORAGE_KEY_BEST_PREFIX}${modeKey}`, String(score));
-        } catch {
-            // Ignore storage quota / privacy mode errors.
-        }
-    }
+    const saveBestScore = (modeKey, score) => writeStorage(`${STORAGE_KEY_BEST_PREFIX}${modeKey}`, String(score));
 
 // --- Game Controller ---
 
@@ -189,7 +189,6 @@
         bestScore: 0,
         lastFailedAt: -1,
         padButtons: [],
-        resizeTimer: null,
         lastNonZeroVolume: 70,
     };
 
@@ -223,10 +222,6 @@
         state.lastNonZeroVolume = state.settings.volume;
     }
     state.bestScore = loadBestScore(bestScoreKey());
-
-    function activePalette() {
-        return DEFAULT_PALETTE;
-    }
 
     function sleep(ms, expectedRunId) {
         return new Promise((resolve) => {
@@ -273,20 +268,20 @@
     function updateProgressDots() {
         const total = state.engine.getSizeOfSequence();
         const done = state.playerInput.length;
-        dom.progressTrack.innerHTML = "";
 
         if (state.phase === "idle" || total === 0) {
+            dom.progressTrack.replaceChildren();
             return;
         }
 
-        const visibleCount = Math.min(total, MAX_VISIBLE_DOTS);
-        const startIndex = Math.max(0, total - visibleCount);
+        const frag = document.createDocumentFragment();
+        const startIndex = Math.max(0, total - Math.min(total, MAX_VISIBLE_DOTS));
 
         if (startIndex > 0) {
             const label = document.createElement("span");
             label.className = "progress-overflow";
             label.textContent = `${done}/${total}`;
-            dom.progressTrack.appendChild(label);
+            frag.appendChild(label);
         }
 
         for (let i = startIndex; i < total; i++) {
@@ -299,8 +294,10 @@
             } else if (i === done && state.phase === "input") {
                 dot.classList.add("current");
             }
-            dom.progressTrack.appendChild(dot);
+            frag.appendChild(dot);
         }
+
+        dom.progressTrack.replaceChildren(frag);
     }
 
     const GRID_DIMENSIONS = {
@@ -341,8 +338,25 @@
         ].join(" ");
     }
 
-    function renderPizzaWheel(count, palette) {
-        const SVG_NS = "http://www.w3.org/2000/svg";
+    function svgEl(tag, attrs, parent) {
+        const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        if (attrs) {
+            for (const [k, v] of Object.entries(attrs)) {
+                el.setAttribute(k, String(v));
+            }
+        }
+        if (parent) parent.appendChild(el);
+        return el;
+    }
+
+    function bindPadPointer(el, id) {
+        el.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0 && e.pointerType === "mouse") return;
+            handlePlayerPress(id, e);
+        });
+    }
+
+    function renderPizzaWheel(count) {
         const size = 600;
         const cx = size / 2;
         const cy = size / 2;
@@ -352,53 +366,36 @@
         const sliceDeg = 360 / count;
         const startOffset = -90; // Slice 1 starts at 12 o'clock
 
-        const svg = document.createElementNS(SVG_NS, "svg");
-        svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
-        svg.setAttribute("class", "pizza-wheel");
-        svg.setAttribute("role", "group");
-        svg.setAttribute("aria-label", "Moses Says pizza slice pads");
+        const svg = svgEl("svg", {
+            viewBox: `0 0 ${size} ${size}`,
+            class: "pizza-wheel",
+            role: "group",
+            "aria-label": "Moses Says pizza slice pads",
+        });
 
-        const defs = document.createElementNS(SVG_NS, "defs");
-        svg.appendChild(defs);
+        const defs = svgEl("defs", null, svg);
 
         // Subtle dark outer tray circle
-        const tray = document.createElementNS(SVG_NS, "circle");
-        tray.setAttribute("cx", String(cx));
-        tray.setAttribute("cy", String(cy));
-        tray.setAttribute("r", String(outerR + 12));
-        tray.setAttribute("class", "pizza-tray");
-        svg.appendChild(tray);
+        svgEl("circle", {cx, cy, r: outerR + 12, class: "pizza-tray"}, svg);
 
         for (let id = 1; id <= count; id++) {
-            const baseColor = palette[id - 1] || DEFAULT_PALETTE[(id - 1) % DEFAULT_PALETTE.length];
-            const lightColor = shadeHex(baseColor, 0.24);
-            const darkColor = shadeHex(baseColor, -0.09);
+            const baseColor = DEFAULT_PALETTE[(id - 1) % DEFAULT_PALETTE.length];
             const inkColor = getContrastColor(baseColor);
             const noteName = NOTE_NAMES[id - 1] || "";
-
             const gradId = `slice-grad-${id}`;
-            const grad = document.createElementNS(SVG_NS, "radialGradient");
-            grad.setAttribute("id", gradId);
-            grad.setAttribute("cx", "50%");
-            grad.setAttribute("cy", "50%");
-            grad.setAttribute("r", "55%");
-            grad.setAttribute("gradientUnits", "userSpaceOnUse");
-            grad.setAttribute("fx", String(cx));
-            grad.setAttribute("fy", String(cy));
 
-            const stop1 = document.createElementNS(SVG_NS, "stop");
-            stop1.setAttribute("offset", "15%");
-            stop1.setAttribute("stop-color", lightColor);
-            const stop2 = document.createElementNS(SVG_NS, "stop");
-            stop2.setAttribute("offset", "85%");
-            stop2.setAttribute("stop-color", baseColor);
-            const stop3 = document.createElementNS(SVG_NS, "stop");
-            stop3.setAttribute("offset", "100%");
-            stop3.setAttribute("stop-color", darkColor);
-            grad.appendChild(stop1);
-            grad.appendChild(stop2);
-            grad.appendChild(stop3);
-            defs.appendChild(grad);
+            const grad = svgEl("radialGradient", {
+                id: gradId,
+                cx: "50%",
+                cy: "50%",
+                r: "55%",
+                gradientUnits: "userSpaceOnUse",
+                fx: cx,
+                fy: cy,
+            }, defs);
+            svgEl("stop", {offset: "15%", "stop-color": shadeHex(baseColor, 0.24)}, grad);
+            svgEl("stop", {offset: "85%", "stop-color": baseColor}, grad);
+            svgEl("stop", {offset: "100%", "stop-color": shadeHex(baseColor, -0.09)}, grad);
 
             const a0 = startOffset + (id - 1) * sliceDeg + gapDeg / 2;
             const a1 = startOffset + id * sliceDeg - gapDeg / 2;
@@ -407,45 +404,42 @@
             const lx = cx + labelR * Math.cos(midRad);
             const ly = cy + labelR * Math.sin(midRad);
 
-            const group = document.createElementNS(SVG_NS, "g");
-            group.setAttribute("class", "pad pizza-slice");
-            group.setAttribute("role", "button");
-            group.setAttribute("tabindex", "0");
+            const group = svgEl("g", {
+                class: "pad pizza-slice",
+                role: "button",
+                tabindex: "0",
+                "aria-label": `Pad ${id}${noteName ? `, note ${noteName}` : ""}`,
+            }, svg);
             group.dataset.id = String(id);
-            group.setAttribute("aria-label", `Pad ${id}${noteName ? `, note ${noteName}` : ""}`);
             group.style.setProperty("--pad-base", baseColor);
             group.style.setProperty("--pad-glow", shadeHex(baseColor, 0.15));
             group.style.setProperty("--pad-ink", inkColor);
 
-            const path = document.createElementNS(SVG_NS, "path");
-            path.setAttribute("d", buildPizzaSlicePath(cx, cy, innerR, outerR, a0, a1));
-            path.setAttribute("fill", `url(#${gradId})`);
-            path.setAttribute("class", "slice-shape");
-            group.appendChild(path);
+            svgEl("path", {
+                d: buildPizzaSlicePath(cx, cy, innerR, outerR, a0, a1),
+                fill: `url(#${gradId})`,
+                class: "slice-shape",
+            }, group);
 
-            const label = document.createElementNS(SVG_NS, "text");
-            label.setAttribute("x", lx.toFixed(2));
-            label.setAttribute("y", (ly - (noteName ? 8 : 0)).toFixed(2));
-            label.setAttribute("class", "pad-label slice-label");
-            label.setAttribute("fill", inkColor);
+            const label = svgEl("text", {
+                x: lx.toFixed(2),
+                y: (ly - (noteName ? 8 : 0)).toFixed(2),
+                class: "pad-label slice-label",
+                fill: inkColor,
+            }, group);
             label.textContent = String(id);
-            group.appendChild(label);
 
             if (noteName) {
-                const note = document.createElementNS(SVG_NS, "text");
-                note.setAttribute("x", lx.toFixed(2));
-                note.setAttribute("y", (ly + 24).toFixed(2));
-                note.setAttribute("class", "pad-note slice-note");
-                note.setAttribute("fill", inkColor);
+                const note = svgEl("text", {
+                    x: lx.toFixed(2),
+                    y: (ly + 24).toFixed(2),
+                    class: "pad-note slice-note",
+                    fill: inkColor,
+                }, group);
                 note.textContent = noteName;
-                group.appendChild(note);
             }
 
-            group.addEventListener("pointerdown", (e) => {
-                if (e.button !== 0 && e.pointerType === "mouse") return;
-                handlePlayerPress(id, e);
-            });
-
+            bindPadPointer(group, id);
             group.addEventListener("keydown", (e) => {
                 if (e.key === " " || e.key === "Enter") {
                     e.preventDefault();
@@ -454,40 +448,30 @@
             });
 
             state.padButtons.push(group);
-            svg.appendChild(group);
         }
 
         // Subtle center hub button accent
-        const hub = document.createElementNS(SVG_NS, "circle");
-        hub.setAttribute("cx", String(cx));
-        hub.setAttribute("cy", String(cy));
-        hub.setAttribute("r", String(innerR - 6));
-        hub.setAttribute("class", "pizza-hub");
-        svg.appendChild(hub);
-
-        dom.padGrid.appendChild(svg);
+        svgEl("circle", {cx, cy, r: innerR - 6, class: "pizza-hub"}, svg);
+        dom.padGrid.replaceChildren(svg);
     }
 
     function renderPads() {
         const count = currentPadCount();
-        const palette = activePalette();
         const isPizza = count === 6;
 
-        dom.padGrid.innerHTML = "";
         dom.padGrid.classList.toggle("pizza-mode", isPizza);
         state.padButtons = [];
 
         if (isPizza) {
-            renderPizzaWheel(count, palette);
+            renderPizzaWheel(count);
             applyGridLayout();
             updateGridInteractiveState();
             return;
         }
 
+        const frag = document.createDocumentFragment();
         for (let id = 1; id <= count; id++) {
-            const baseColor = palette[id - 1] || DEFAULT_PALETTE[(id - 1) % DEFAULT_PALETTE.length];
-            const lightColor = shadeHex(baseColor, 0.22);
-            const darkColor = shadeHex(baseColor, -0.1);
+            const baseColor = DEFAULT_PALETTE[(id - 1) % DEFAULT_PALETTE.length];
             const inkColor = getContrastColor(baseColor);
             const noteName = NOTE_NAMES[id - 1] || "";
 
@@ -497,8 +481,8 @@
             btn.dataset.id = String(id);
             btn.setAttribute("aria-label", `Pad ${id}${noteName ? `, note ${noteName}` : ""}`);
             btn.style.setProperty("--pad-base", baseColor);
-            btn.style.setProperty("--pad-light", lightColor);
-            btn.style.setProperty("--pad-dark", darkColor);
+            btn.style.setProperty("--pad-light", shadeHex(baseColor, 0.22));
+            btn.style.setProperty("--pad-dark", shadeHex(baseColor, -0.1));
             btn.style.setProperty("--pad-glow", shadeHex(baseColor, 0.15));
             btn.style.setProperty("--pad-ink", inkColor);
 
@@ -514,11 +498,7 @@
                 btn.appendChild(note);
             }
 
-            btn.addEventListener("pointerdown", (e) => {
-                if (e.button !== 0 && e.pointerType === "mouse") return;
-                handlePlayerPress(id, e);
-            });
-
+            bindPadPointer(btn, id);
             btn.addEventListener("click", (e) => {
                 // Allow keyboard Enter/Space activation when pad itself is focused.
                 if (e.detail === 0) {
@@ -527,9 +507,10 @@
             });
 
             state.padButtons.push(btn);
-            dom.padGrid.appendChild(btn);
+            frag.appendChild(btn);
         }
 
+        dom.padGrid.replaceChildren(frag);
         applyGridLayout();
         updateGridInteractiveState();
     }
@@ -602,6 +583,15 @@
         await playCurrentRound(runId);
     }
 
+    async function playSequence(sequence, toneMs, gapMs, expectedRunId, onStep = null) {
+        for (let i = 0; i < sequence.length; i++) {
+            if (onStep) onStep();
+            if (!(await flashPadBlocking(sequence[i], toneMs, expectedRunId))) return false;
+            if (!(await sleep(gapMs, expectedRunId))) return false;
+        }
+        return state.runId === expectedRunId;
+    }
+
     async function playCurrentRound(expectedRunId) {
         if (state.runId !== expectedRunId) return;
 
@@ -611,7 +601,6 @@
 
         const sequence = state.engine.getSequence();
         const round = sequence.length;
-        const shownSpeedLevel = state.settings.speed;
         const speed = activeTiming();
         const toneMs = Math.max(speed.minTone, speed.baseTone - (round - 1) * speed.stepDrop);
 
@@ -620,16 +609,12 @@
         updateProgressDots();
         setStatus("Watch Carefully...", "watching");
 
-        let minSpeedShown = shownSpeedLevel;
-        for (let i = 0; i < sequence.length; i++) {
+        let minSpeedShown = state.settings.speed;
+        const finished = await playSequence(sequence, toneMs, speed.gap, expectedRunId, () => {
             minSpeedShown = Math.min(minSpeedShown, state.settings.speed);
-            const alive = await flashPadBlocking(sequence[i], toneMs, expectedRunId);
-            if (!alive) return;
-            const gapAlive = await sleep(speed.gap, expectedRunId);
-            if (!gapAlive) return;
-        }
+        });
+        if (!finished) return;
 
-        if (state.runId !== expectedRunId) return;
         // Lock points based on the speed actually shown, released only on round clear.
         state.pendingPoints = minSpeedShown;
         state.phase = "input";
@@ -649,21 +634,12 @@
         updateGridInteractiveState();
         setStatus("Replaying Sequence...", "watching");
 
-        const sequence = state.engine.getSequence();
         const speed = activeTiming();
         const toneMs = Math.max(speed.minTone, Math.round(360 / (state.settings.speed || 1)));
 
-        const startAlive = await sleep(320, runId);
-        if (!startAlive) return;
+        if (!(await sleep(320, runId))) return;
+        if (!(await playSequence(state.engine.getSequence(), toneMs, speed.gap, runId))) return;
 
-        for (let i = 0; i < sequence.length; i++) {
-            const alive = await flashPadBlocking(sequence[i], toneMs, runId);
-            if (!alive) return;
-            const gapAlive = await sleep(speed.gap, runId);
-            if (!gapAlive) return;
-        }
-
-        if (state.runId !== runId) return;
         state.phase = "gameover";
         setStatus("Wrong Button!", "error");
         dom.gameOverOverlay.classList.remove("hidden");
@@ -776,25 +752,23 @@
         }
     }
 
-    function syncSettingsControls() {
-        [dom.difficultyControl, dom.startDifficultyControl].forEach((group) => {
+    function syncSegGroup(groups, isMatch) {
+        groups.forEach((group) => {
             group.querySelectorAll(".seg-btn").forEach((btn) => {
-                const isSelected = btn.dataset.value === state.settings.difficulty;
-                btn.classList.toggle("active", isSelected);
-                btn.setAttribute("aria-checked", String(isSelected));
-            });
-        });
-        [dom.speedControl, dom.startSpeedControl].forEach((group) => {
-            group.querySelectorAll(".seg-btn").forEach((btn) => {
-                const isSelected = Number(btn.dataset.value) === state.settings.speed;
+                const isSelected = isMatch(btn.dataset.value);
                 btn.classList.toggle("active", isSelected);
                 btn.setAttribute("aria-checked", String(isSelected));
             });
         });
     }
 
+    function syncSettingsControls() {
+        syncSegGroup([dom.difficultyControl, dom.startDifficultyControl], (v) => v === state.settings.difficulty);
+        syncSegGroup([dom.speedControl, dom.startSpeedControl], (v) => Number(v) === state.settings.speed);
+    }
+
     function applyDifficulty(difficultyKey) {
-        if (!Object.prototype.hasOwnProperty.call(DIFFICULTIES, difficultyKey)) return;
+        if (!hasDifficulty(difficultyKey)) return;
         if (difficultyKey === state.settings.difficulty) return;
         const wasInGame = state.phase !== "idle";
         state.settings.difficulty = difficultyKey;
@@ -893,39 +867,22 @@
             setControlsOpen(!dom.controlsPanel.classList.contains("is-open"));
         });
     }
-    dom.speedControl.addEventListener("click", (e) => {
-        const btn = e.target.closest(".seg-btn");
-        if (!btn) return;
-        applySpeed(btn.dataset.value);
-    });
+    function bindSegGroup(groups, handler) {
+        groups.forEach((group) => {
+            group.addEventListener("click", (e) => {
+                const btn = e.target.closest(".seg-btn");
+                if (btn) handler(btn.dataset.value);
+            });
+        });
+    }
 
-    dom.startSpeedControl.addEventListener("click", (e) => {
-        const btn = e.target.closest(".seg-btn");
-        if (!btn) return;
-        applySpeed(btn.dataset.value);
-    });
+    bindSegGroup([dom.speedControl, dom.startSpeedControl], applySpeed);
+    bindSegGroup([dom.difficultyControl, dom.startDifficultyControl], applyDifficulty);
 
     dom.muteBtn.addEventListener("click", () => toggleMute());
     dom.volumeSlider.addEventListener("input", (e) => setVolumeLevel(e.target.value));
 
-    dom.difficultyControl.addEventListener("click", (e) => {
-        const btn = e.target.closest(".seg-btn");
-        if (!btn) return;
-        applyDifficulty(btn.dataset.value);
-    });
-
-    dom.startDifficultyControl.addEventListener("click", (e) => {
-        const btn = e.target.closest(".seg-btn");
-        if (!btn) return;
-        applyDifficulty(btn.dataset.value);
-    });
-
     window.addEventListener("keydown", handleKeyDown);
-
-    window.addEventListener("resize", () => {
-        window.clearTimeout(state.resizeTimer);
-        state.resizeTimer = window.setTimeout(applyGridLayout, 60);
-    });
 
 // --- Boot ---
     syncSettingsControls();

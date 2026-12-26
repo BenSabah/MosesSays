@@ -397,12 +397,6 @@ body {
     cursor: not-allowed;
 }
 
-.icon-btn[aria-pressed="true"] {
-    color: var(--danger);
-    border-color: rgba(248, 113, 113, 0.35);
-    background: rgba(248, 113, 113, 0.1);
-}
-
 .icon-btn:focus-visible,
 .primary-btn:focus-visible,
 .secondary-btn:focus-visible,
@@ -804,7 +798,6 @@ body {
     display: flex;
     padding: 20px;
     overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
     background: rgba(8, 11, 18, 0.64);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
@@ -934,11 +927,6 @@ kbd {
 
 .primary-btn:active {
     transform: translateY(0) scale(0.97);
-}
-
-.primary-btn.full {
-    width: 100%;
-    margin-top: 8px;
 }
 
 .primary-btn.pulse {

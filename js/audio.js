@@ -23,10 +23,6 @@ class SoundEngine {
         this.muted = clamped === 0;
     }
 
-    isMuted() {
-        return this.muted || this.volume <= 0;
-    }
-
     /**
      * Lazily creates and resumes the AudioContext directly inside a user gesture.
      */
@@ -121,12 +117,10 @@ class SoundEngine {
      * @param {number} hz Frequency in Hz
      * @param {number} durationMs Duration in milliseconds
      * @param {OscillatorType} type Primary oscillator waveform
-     * @param {number | null} volumeOverride Optional gain override (0..1) for this tone only
      * @returns {Promise<void>} Resolves when the oscillator finishes playing.
      */
-    playTone(hz, durationMs = 260, type = "sine", volumeOverride = null) {
-        const peak = volumeOverride === null ? this.volume : volumeOverride;
-        if (this.muted || durationMs <= 0 || (volumeOverride === null && peak <= 0)) {
+    playTone(hz, durationMs = 260, type = "sine") {
+        if (this.muted || durationMs <= 0 || this.volume <= 0) {
             return Promise.resolve();
         }
         const ctx = this.unlock();
@@ -141,8 +135,8 @@ class SoundEngine {
 
         const masterGain = ctx.createGain();
         masterGain.gain.setValueAtTime(0, now);
-        masterGain.gain.linearRampToValueAtTime(peak, now + attack);
-        masterGain.gain.setValueAtTime(peak, Math.max(now + attack, now + duration - release));
+        masterGain.gain.linearRampToValueAtTime(this.volume, now + attack);
+        masterGain.gain.setValueAtTime(this.volume, Math.max(now + attack, now + duration - release));
         masterGain.gain.linearRampToValueAtTime(0, now + duration);
         masterGain.connect(ctx.destination);
 
