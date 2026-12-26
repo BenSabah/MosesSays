@@ -117,7 +117,6 @@ body {
     max-width: 1240px;
     margin: 0 auto;
     padding: 18px 20px 14px;
-    gap: 14px;
 }
 
 /* Header */
@@ -210,12 +209,35 @@ body {
     gap: 8px;
 }
 
+.toolbar-quick,
 .toolbar-row {
     display: flex;
     flex-direction: row;
     align-items: center;
     gap: 8px;
+}
+
+.toolbar-row {
     flex-wrap: nowrap;
+}
+
+.controls-toggle-btn {
+    display: none;
+}
+
+.controls-toggle-btn[aria-expanded="true"] {
+    color: var(--accent);
+    border-color: rgba(96, 165, 250, 0.45);
+    background: rgba(96, 165, 250, 0.14);
+}
+
+.controls-panel {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
 }
 
 .speed-bar {
@@ -534,7 +556,6 @@ body {
     justify-content: center;
     min-height: 0;
     width: 100%;
-    padding: 14px;
     border-radius: var(--radius-xl);
     background: rgba(12, 16, 25, 0.56);
     border: 1px solid var(--border-subtle);
@@ -781,9 +802,9 @@ body {
     inset: 0;
     z-index: 10;
     display: flex;
-    align-items: center;
-    justify-content: center;
     padding: 20px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
     background: rgba(8, 11, 18, 0.64);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
@@ -806,6 +827,7 @@ body {
 
 .overlay-card {
     width: min(440px, 100%);
+    margin: auto;
     padding: 28px 26px;
     border-radius: var(--radius-xl);
     background: linear-gradient(180deg, rgba(28, 34, 49, 0.96) 0%, rgba(18, 22, 32, 0.98) 100%);
@@ -1098,6 +1120,168 @@ kbd {
 
     .summary-grid {
         gap: 8px;
+    }
+
+    .overlay {
+        padding: 12px;
+    }
+
+    .overlay-card {
+        padding: 20px 18px;
+    }
+}
+
+/* Collapsible controls on mobile (narrow or short viewports) */
+@media (max-width: 680px), (max-height: 580px) {
+    .toolbar {
+        display: contents;
+    }
+
+    .toolbar-quick {
+        order: 2;
+        margin-left: auto;
+    }
+
+    .controls-toggle-btn {
+        display: inline-flex;
+    }
+
+    .controls-panel {
+        display: none;
+        order: 4;
+        width: 100%;
+        justify-content: center;
+        padding-top: 8px;
+        border-top: 1px solid var(--border-subtle);
+    }
+
+    .controls-panel.is-open {
+        display: flex;
+    }
+
+    .controls-panel .toolbar-row {
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+}
+
+/* Short viewports (mobile landscape) */
+@media (max-height: 580px) {
+    .app-shell {
+        padding: 8px 10px;
+        gap: 6px;
+    }
+
+    .top-bar {
+        padding: 6px 10px;
+        gap: 6px 10px;
+    }
+
+    .brand-sub {
+        display: none;
+    }
+
+    .stat-card {
+        padding: 3px 9px;
+        gap: 5px;
+    }
+
+    .stat-label {
+        font-size: 0.66rem;
+    }
+
+    .stat-value {
+        font-size: 0.92rem;
+    }
+
+    .icon-btn {
+        width: 32px;
+        height: 32px;
+    }
+
+    .volume-control {
+        height: 32px;
+        padding: 0 10px 0 4px;
+    }
+
+    .status-bar {
+        min-height: 28px;
+        gap: 8px;
+    }
+
+    .status-pill {
+        padding: 3px 10px;
+        font-size: 0.78rem;
+        gap: 7px;
+    }
+
+    .overlay {
+        padding: 8px 12px;
+    }
+
+    .overlay-card {
+        width: min(500px, 100%);
+        padding: 14px 18px;
+        border-radius: var(--radius-lg);
+    }
+
+    .eyebrow {
+        margin-bottom: 2px;
+        font-size: 0.64rem;
+    }
+
+    .overlay-card h2 {
+        font-size: 1.25rem;
+        margin-bottom: 4px;
+    }
+
+    .overlay-desc {
+        font-size: 0.8rem;
+        line-height: 1.35;
+        margin-bottom: 10px;
+    }
+
+    .start-options {
+        flex-direction: row;
+        align-items: stretch;
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+
+    .start-options .segmented {
+        flex: 1;
+        width: auto;
+    }
+
+    .start-options .seg-btn {
+        padding: 5px 8px;
+        font-size: 0.8rem;
+    }
+
+    .primary-btn,
+    .secondary-btn {
+        padding: 8px 18px;
+        font-size: 0.88rem;
+        border-radius: 12px;
+    }
+
+    .new-best-badge {
+        margin-bottom: 6px;
+        padding: 2px 10px;
+        font-size: 0.68rem;
+    }
+
+    .summary-grid {
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+
+    .summary-item {
+        padding: 8px 6px;
+    }
+
+    .summary-value {
+        font-size: 1.15rem;
     }
 }
 

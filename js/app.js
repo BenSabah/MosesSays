@@ -171,6 +171,8 @@
         soundOnIcon: document.getElementById("soundOnIcon"),
         soundOffIcon: document.getElementById("soundOffIcon"),
         restartBtn: document.getElementById("restartBtn"),
+        controlsToggleBtn: document.getElementById("controlsToggleBtn"),
+        controlsPanel: document.getElementById("controlsPanel"),
         difficultyControl: document.getElementById("difficultyControl"),
     };
 
@@ -831,10 +833,21 @@
         syncSettingsControls();
     }
 
+    function setControlsOpen(isOpen) {
+        if (!dom.controlsPanel || !dom.controlsToggleBtn) return;
+        dom.controlsPanel.classList.toggle("is-open", isOpen);
+        dom.controlsToggleBtn.setAttribute("aria-expanded", String(isOpen));
+    }
+
     function handleKeyDown(e) {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
 
         const key = e.key.toLowerCase();
+
+        if (key === "escape" && dom.controlsPanel && dom.controlsPanel.classList.contains("is-open")) {
+            setControlsOpen(false);
+            return;
+        }
 
         if (key === "m") {
             toggleMute();
@@ -875,6 +888,11 @@
         if (state.phase === "idle") return;
         startNewGame();
     });
+    if (dom.controlsToggleBtn && dom.controlsPanel) {
+        dom.controlsToggleBtn.addEventListener("click", () => {
+            setControlsOpen(!dom.controlsPanel.classList.contains("is-open"));
+        });
+    }
     dom.speedControl.addEventListener("click", (e) => {
         const btn = e.target.closest(".seg-btn");
         if (!btn) return;
