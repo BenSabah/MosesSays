@@ -7,14 +7,15 @@ const NOTE_HZ = [262, 294, 330, 392, 440, 523, 587, 659, 784];
 const NOTE_NAMES = ["C4", "D4", "E4", "G4", "A4", "C5", "D5", "E5", "G5"];
 const MAX_GAIN = 0.4;
 const START_SOUND_HZ = NOTE_HZ[5]; // C5 (523 Hz)
-const START_SOUND_VOLUME = MAX_GAIN;
 const ONE_SAMPLE_COUNT = 1;
+const INIT_SOUND_TIMEOUT_MS = 100;
 
 class SoundEngine {
     constructor() {
         this.ctx = null;
         this.muted = false;
         this.volume = 0.28; // Gain ceiling scaled via setVolume(0..100)
+        this._failTimer = null;
     }
 
     setVolume(percent) {
@@ -85,7 +86,7 @@ class SoundEngine {
      * @returns {Promise<void>} Resolves when the dummy tone finishes playing.
      */
     initSoundHackForPlayer() {
-        if (this.muted) {
+        if (this.muted || this.volume <= 0) {
             return Promise.resolve();
         }
         const ctx = this.unlock();
@@ -97,7 +98,7 @@ class SoundEngine {
         const minDurationSec = ONE_SAMPLE_COUNT / ctx.sampleRate;
 
         const gain = ctx.createGain();
-        gain.gain.setValueAtTime(START_SOUND_VOLUME, now);
+        gain.gain.setValueAtTime(this.volume, now);
         gain.connect(ctx.destination);
 
         const osc = ctx.createOscillator();
@@ -106,7 +107,15 @@ class SoundEngine {
         osc.connect(gain);
 
         return new Promise((resolve) => {
-            osc.addEventListener("ended", () => resolve(), {once: true});
+            let settled = false;
+            const finish = () => {
+                if (settled) return;
+                settled = true;
+                window.clearTimeout(timer);
+                resolve();
+            };
+            const timer = window.setTimeout(finish, INIT_SOUND_TIMEOUT_MS);
+            osc.addEventListener("ended", finish, {once: true});
             osc.start(now);
             osc.stop(now + minDurationSec);
         });
@@ -164,15 +173,24 @@ class SoundEngine {
         });
     }
 
+    cancelFail() {
+        if (this._failTimer !== null) {
+            window.clearTimeout(this._failTimer);
+            this._failTimer = null;
+        }
+    }
+
     /**
      * Exact descending fail motif from MosesSaysGui.java (165Hz then 130Hz).
      */
     playFail() {
+        this.cancelFail();
         if (this.muted) {
             return;
         }
         this.playTone(165, 220, "sawtooth");
-        setTimeout(() => {
+        this._failTimer = window.setTimeout(() => {
+            this._failTimer = null;
             if (!this.muted) {
                 this.playTone(130, 320, "sawtooth");
             }
