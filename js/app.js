@@ -187,8 +187,11 @@
         score: 0,
         pendingPoints: 0,
         bestScore: 0,
+        isNewBest: false,
         lastFailedAt: -1,
         padButtons: [],
+        padTimers: new Map(),
+        wrongFlashTimer: null,
         lastNonZeroVolume: 70,
     };
 
@@ -234,6 +237,15 @@
     function cancelActiveRun() {
         state.runId += 1;
         state.acceptingInput = false;
+        state.sound.cancelFail();
+        for (const timer of state.padTimers.values()) {
+            window.clearTimeout(timer);
+        }
+        state.padTimers.clear();
+        if (state.wrongFlashTimer !== null) {
+            window.clearTimeout(state.wrongFlashTimer);
+            state.wrongFlashTimer = null;
+        }
         for (const btn of state.padButtons) {
             btn.classList.remove("lit", "wrong-flash");
         }
@@ -536,12 +548,18 @@
     function flashPad(id, durationMs, pointerEvent = null) {
         const btn = state.padButtons[id - 1];
         if (!btn) return;
+        const prevTimer = state.padTimers.get(btn);
+        if (prevTimer !== undefined) {
+            window.clearTimeout(prevTimer);
+        }
         btn.classList.add("lit");
         spawnRipple(btn, pointerEvent);
         state.sound.playPad(id, durationMs);
-        window.setTimeout(() => {
+        const timer = window.setTimeout(() => {
+            state.padTimers.delete(btn);
             btn.classList.remove("lit");
         }, durationMs);
+        state.padTimers.set(btn, timer);
     }
 
     async function flashPadBlocking(id, durationMs, expectedRunId) {
@@ -565,6 +583,7 @@
         state.playerInput = [];
         state.score = 0;
         state.pendingPoints = 0;
+        state.isNewBest = false;
         state.lastFailedAt = -1;
         state.phase = "watching";
         updateHeader();
@@ -576,10 +595,9 @@
         if (waitForSound) {
             await waitForSound;
             if (state.runId !== runId) return;
-        } else {
-            const alive = await sleep(activeTiming().startWait, runId);
-            if (!alive) return;
         }
+        const alive = await sleep(activeTiming().startWait, runId);
+        if (!alive) return;
         await playCurrentRound(runId);
     }
 
@@ -663,16 +681,20 @@
             const btn = state.padButtons[id - 1];
             if (btn) {
                 btn.classList.add("wrong-flash");
-                window.setTimeout(() => btn.classList.remove("wrong-flash"), 420);
+                state.wrongFlashTimer = window.setTimeout(() => {
+                    state.wrongFlashTimer = null;
+                    btn.classList.remove("wrong-flash");
+                }, 420);
             }
 
             const reachedRound = state.engine.getSizeOfSequence();
             const completed = Math.max(0, reachedRound - 1);
-            const isNewBest = state.score > state.bestScore;
-            if (isNewBest) {
+            if (state.score > state.bestScore) {
                 state.bestScore = state.score;
+                state.isNewBest = true;
                 saveBestScore(bestScoreKey(), state.bestScore);
             }
+            const isNewBest = state.isNewBest;
 
             state.sound.playFail();
             updateHeader();
@@ -695,11 +717,10 @@
         }
 
         // Valid press!
-        flashPad(id, 240, pointerEvent);
-
         const targetLength = state.engine.getSizeOfSequence();
         if (state.playerInput.length === targetLength) {
             const runId = cancelActiveRun();
+            flashPad(id, 240, pointerEvent);
             state.phase = "transition";
             updateGridInteractiveState();
 
@@ -708,6 +729,7 @@
             state.score += pointsEarned;
             if (state.score > state.bestScore) {
                 state.bestScore = state.score;
+                state.isNewBest = true;
                 saveBestScore(bestScoreKey(), state.bestScore);
             }
 
@@ -729,6 +751,7 @@
             updateProgressDots();
             const remaining = targetLength - state.playerInput.length;
             setStatus(`Your Turn! (${remaining} Left)`, "input");
+            flashPad(id, 240, pointerEvent);
         }
     }
 
@@ -780,6 +803,7 @@
         state.playerInput = [];
         state.score = 0;
         state.pendingPoints = 0;
+        state.isNewBest = false;
         state.lastFailedAt = -1;
 
         renderPads();
@@ -834,7 +858,9 @@
         }
 
         if (key === " " || key === "enter") {
-            if (!dom.startOverlay.classList.contains("hidden") || !dom.gameOverOverlay.classList.contains("hidden")) {
+            const target = e.target;
+            const onInteractive = target && typeof target.closest === "function" && target.closest("button, input, select, textarea, a, [role='button']");
+            if (!onInteractive && (!dom.startOverlay.classList.contains("hidden") || !dom.gameOverOverlay.classList.contains("hidden"))) {
                 e.preventDefault();
                 startNewGame();
                 return;
@@ -867,6 +893,7 @@
             setControlsOpen(!dom.controlsPanel.classList.contains("is-open"));
         });
     }
+
     function bindSegGroup(groups, handler) {
         groups.forEach((group) => {
             group.addEventListener("click", (e) => {
