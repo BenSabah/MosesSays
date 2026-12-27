@@ -1,6 +1,8 @@
-<p align="center">
-  <img src="resources/logo.png" alt="Moses Says Logo" />
-</p>
+<div align="center">
+
+![Moses Says Logo](resources/logo.png)
+
+</div>
 
 # Moses Says
 
